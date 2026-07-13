@@ -16,7 +16,22 @@ assertEnv();
 const app = express();
 
 app.use(helmet());
-app.use(cors({ origin: env.clientUrl, credentials: true }));
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin) return callback(null, true);
+    const normalizedOrigin = origin.replace(/\/$/, '');
+    const isAllowedOrigin = env.clientUrls.includes(normalizedOrigin);
+    let isVercelPreview = false;
+    try {
+      isVercelPreview = /\.vercel\.app$/.test(new URL(normalizedOrigin).hostname);
+    } catch {
+      isVercelPreview = false;
+    }
+    if (isAllowedOrigin || isVercelPreview) return callback(null, true);
+    return callback(new Error(`CORS blocked origin: ${origin}`));
+  },
+  credentials: true
+}));
 app.use(express.json({ limit: '1mb' }));
 app.use(morgan('combined'));
 app.use(rateLimit({ windowMs: 15 * 60 * 1000, limit: 250, standardHeaders: true, legacyHeaders: false }));

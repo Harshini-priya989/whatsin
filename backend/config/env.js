@@ -18,6 +18,7 @@ export const env = {
   embeddingModel: process.env.EMBEDDING_MODEL || 'Xenova/all-MiniLM-L6-v2',
   vectorConfig: JSON.parse(process.env.VECTOR_DB_CONFIG || '{"provider":"mongo","indexName":"chat_chunks_vector_index"}'),
   clientUrl: process.env.CLIENT_URL,
+  clientUrls: (process.env.CLIENT_URL || '').split(',').map((url) => url.trim().replace(/\/$/, '')).filter(Boolean),
   maxUploadMb: Number(process.env.MAX_UPLOAD_MB || 20)
 };
 
