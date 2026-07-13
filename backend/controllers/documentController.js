@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { DocumentService } from '../services/documentService.js';
+import { Document } from '../models/Document.js';
+import { Chunk } from '../models/Chunk.js';
 import { AppError } from '../utils/AppError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 
@@ -7,6 +9,14 @@ const service = new DocumentService();
 
 export const listDocuments = asyncHandler(async (req, res) => {
   res.json({ documents: await service.list(req.user._id) });
+});
+
+export const documentStats = asyncHandler(async (req, res) => {
+  const [documents, chunks] = await Promise.all([
+    Document.find({ owner: req.user._id }).select('filename status chunkCount lineCount error createdAt').sort({ createdAt: -1 }).lean(),
+    Chunk.countDocuments({ owner: req.user._id })
+  ]);
+  res.json({ documentCount: documents.length, chunkCount: chunks, documents });
 });
 
 export const uploadDocuments = asyncHandler(async (req, res) => {

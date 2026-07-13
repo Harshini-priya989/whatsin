@@ -44,6 +44,33 @@ export class VectorService {
     await Chunk.deleteMany({ owner, document: documentId });
   }
 
+  async localCosineSearch({ filter, queryVector, topK, started }) {
+    const candidates = await Chunk.find(filter).select('+embedding').lean();
+    const scored = candidates
+      .filter((chunk) => Array.isArray(chunk.embedding) && chunk.embedding.length === queryVector.length)
+      .map((chunk) => ({ ...chunk, score: cosineSimilarity(queryVector, chunk.embedding) }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, Math.max(topK * 4, 20));
+    const deduped = [];
+    const seen = new Set();
+    for (const chunk of scored) {
+      const key = chunk.text.slice(0, 160);
+      if (!seen.has(key)) {
+        seen.add(key);
+        deduped.push(chunk);
+      }
+    }
+    const results = mmr(queryVector, deduped, topK).map(({ embedding, ...chunk }) => chunk);
+    logger.info('retrieval.completed', {
+      strategy: 'mongo_cosine_mmr',
+      topK,
+      candidates: candidates.length,
+      results: results.length,
+      latencyMs: Date.now() - started
+    });
+    return results;
+  }
+
   async similaritySearch({ owner, queryVector, topK = 5, documentIds = [] }) {
     const started = Date.now();
     const useAtlas = env.vectorConfig.provider === 'mongo' && env.vectorConfig.indexName && env.nodeEnv === 'production';
@@ -65,29 +92,14 @@ export class VectorService {
           { $addFields: { score: { $meta: 'vectorSearchScore' } } },
           { $project: { embedding: 0 } }
         ]);
-        logger.info('retrieval.completed', { strategy: 'atlas_vector', topK, latencyMs: Date.now() - started });
-        return results;
+        logger.info('retrieval.completed', { strategy: 'atlas_vector', topK, results: results.length, latencyMs: Date.now() - started });
+        if (results.length) return results;
+        logger.warn('retrieval.atlas_empty_fallback', { owner: owner.toString(), topK });
       } catch (error) {
         logger.warn('retrieval.atlas_fallback', { message: error.message });
       }
     }
 
-    const candidates = await Chunk.find(filter).select('+embedding').lean();
-    const scored = candidates
-      .map((chunk) => ({ ...chunk, score: cosineSimilarity(queryVector, chunk.embedding) }))
-      .sort((a, b) => b.score - a.score)
-      .slice(0, Math.max(topK * 4, 20));
-    const deduped = [];
-    const seen = new Set();
-    for (const chunk of scored) {
-      const key = chunk.text.slice(0, 160);
-      if (!seen.has(key)) {
-        seen.add(key);
-        deduped.push(chunk);
-      }
-    }
-    const results = mmr(queryVector, deduped, topK).map(({ embedding, ...chunk }) => chunk);
-    logger.info('retrieval.completed', { strategy: 'mongo_cosine_mmr', topK, latencyMs: Date.now() - started });
-    return results;
+    return this.localCosineSearch({ filter, queryVector, topK, started });
   }
 }
