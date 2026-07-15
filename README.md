@@ -1,5 +1,5 @@
 # Chat Memory Assistant
-
+Live Link-https://whatsin-a5fxl2dm1-harshini989.vercel.app
 Production-ready MERN RAG app for asking grounded questions over uploaded chat text files. Each answer is generated from retrieved snippets only, then checked by a second faithfulness agent before it is saved.
 
 ## Stack
